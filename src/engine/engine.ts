@@ -1,4 +1,5 @@
 import { EXAM_CONFIG_B, type ExamConfig } from './exam-config'
+import { buildExamSets, byChapterThenId, shuffle } from './exam-sets'
 import {
   emptyProgress,
   normalizeProgress,
@@ -12,6 +13,8 @@ import {
 } from './progress'
 import { createQuestionSearch, type QuestionSearch, type SearchHit } from './search'
 import { CHAPTER_CODES, type ChapterCode, type ChapterTip, type OptionKey, type Question, type QuestionTip, type Tip } from './types'
+
+export { createSeededRng } from './exam-sets'
 
 export const CHAPTERS: readonly { code: ChapterCode; title: string }[] = [
   { code: 'I', title: 'Quy định chung và quy tắc giao thông đường bộ' },
@@ -30,6 +33,7 @@ export type QuestionFilter =
   | { kind: 'pointDeduction' }
   | { kind: 'wrong' }
   | { kind: 'tip'; tipId: string }
+  | { kind: 'examSet'; setNo: number }
 
 export function filterKey(filter: QuestionFilter): string {
   switch (filter.kind) {
@@ -41,6 +45,8 @@ export function filterKey(filter: QuestionFilter): string {
       return 'cau-sai'
     case 'tip':
       return `meo-${filter.tipId}`
+    case 'examSet':
+      return `de-${filter.setNo}`
   }
 }
 
@@ -95,6 +101,8 @@ export type ExamAnswer = OptionKey | readonly OptionKey[]
 
 export interface ExamResult {
   id: string
+  /** Số đề trong bộ đề; undefined = đề ngẫu nhiên. */
+  setNo?: number
   startedAt: number
   submittedAt: number
   correctCount: number
@@ -104,8 +112,25 @@ export interface ExamResult {
   items: ExamItemResult[]
 }
 
+export type ExamSetStatus = 'new' | 'active' | 'passed' | 'failed'
+
+export interface ExamSetSummary {
+  /** Số đề, từ 1. */
+  setNo: number
+  questionCount: number
+  /** active = đang làm dở; passed = đã đạt ít nhất một lần; failed = đã nộp nhưng chưa lần nào đạt. */
+  status: ExamSetStatus
+  attempts: number
+  /** Đã đạt ít nhất một lần (giữ nguyên khi đang làm lại). */
+  passed: boolean
+  bestCorrect: number | null
+  last: ExamRecord | null
+}
+
 export interface ActiveExamView {
   id: string
+  /** Số đề trong bộ đề; undefined = đề ngẫu nhiên. */
+  setNo?: number
   questions: Question[]
   /** Các ô đang đánh dấu của từng câu (có thể nhiều ô — khi đó câu tính sai). */
   answers: Record<number, OptionKey[]>
@@ -171,7 +196,12 @@ export interface StudyEngine {
 
   createExam(): Question[]
   gradeExam(questionIds: readonly number[], answers: Readonly<Record<number, ExamAnswer>>, startedAt?: number): ExamResult
-  startExam(): ActiveExamView
+  /** Bộ đề cố định: mỗi câu nằm trong đúng một đề, nên làm hết các đề là làm hết bộ câu hỏi. */
+  listExamSets(): ExamSetSummary[]
+  /** Đề nên làm tiếp: đang dở → chưa làm (kế sau `after` trước) → chưa đạt; null nếu đã đạt hết. */
+  nextExamSet(after?: number): number | null
+  /** Bắt đầu thi (thay bài đang làm dở nếu có): đề `setNo` trong bộ đề, hoặc đề ngẫu nhiên nếu bỏ trống. */
+  startExam(setNo?: number): ActiveExamView
   getActiveExam(): ActiveExamView | null
   /** Chọn đúng một đáp án cho câu (bỏ các ô khác). */
   answerExamQuestion(questionId: number, chosen: OptionKey): void
@@ -193,33 +223,10 @@ export interface StudyEngine {
   resetProgress(): void
 }
 
-/** RNG có seed (mulberry32). */
-export function createSeededRng(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
 export function createMemoryStorage(initial: Record<string, string> = {}): StorageAdapter & { data: Record<string, string> } {
   const data = { ...initial }
   return { data, get: (k) => data[k] ?? null, set: (k, v) => void (data[k] = v) }
 }
-
-function shuffle<T>(items: readonly T[], rng: () => number): T[] {
-  const a = [...items]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1))
-    ;[a[i], a[j]] = [a[j]!, a[i]!]
-  }
-  return a
-}
-
-const chapterRank = (c: ChapterCode) => CHAPTER_CODES.indexOf(c)
 
 export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
   const { tips = [], storage = createMemoryStorage(), rng = Math.random, now = Date.now, examConfig = EXAM_CONFIG_B } = deps
@@ -228,6 +235,8 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
   const questionIds = new Set(byId.keys())
   const tipsById = new Map(tips.map((t) => [t.id, t]))
   const questionTips = tips.filter((t): t is QuestionTip => t.scope === 'question')
+
+  const examSets = buildExamSets(sorted, examConfig.questionCount)
 
   let state = loadState()
   let searchIndex: QuestionSearch | null = null
@@ -260,6 +269,8 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
         return sorted.filter((q) => state.wrong[q.id])
       case 'tip':
         return listTipQuestions(filter.tipId).map((e) => e.question)
+      case 'examSet':
+        return examSets[filter.setNo - 1] ?? []
     }
   }
 
@@ -341,7 +352,39 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
     for (const code of CHAPTER_CODES) {
       take(sorted.filter((q) => q.chapter === code && !q.isPointDeduction), examConfig.chapterDistribution[code], `chương ${code}`)
     }
-    return picked.sort((a, b) => chapterRank(a.chapter) - chapterRank(b.chapter) || a.id - b.id)
+    return picked.sort(byChapterThenId)
+  }
+
+  function listExamSets(): ExamSetSummary[] {
+    return examSets.map((questions, i) => {
+      const setNo = i + 1
+      const records = state.examHistory.filter((e) => e.setNo === setNo)
+      const passed = records.some((e) => e.passed)
+      const status: ExamSetStatus =
+        state.activeExam?.setNo === setNo ? 'active'
+        : records.length === 0 ? 'new'
+        : passed ? 'passed'
+        : 'failed'
+      return {
+        setNo,
+        questionCount: questions.length,
+        status,
+        attempts: records.length,
+        passed,
+        bestCorrect: records.length ? Math.max(...records.map((e) => e.correctCount)) : null,
+        last: records[records.length - 1] ?? null,
+      }
+    })
+  }
+
+  function nextExamSet(after = 0): number | null {
+    const sets = listExamSets()
+    const ordered = [...sets.slice(after), ...sets.slice(0, after)]
+    for (const status of ['active', 'new', 'failed'] as const) {
+      const found = ordered.find((s) => s.status === status)
+      if (found) return found.setNo
+    }
+    return null
   }
 
   function gradeExam(
@@ -350,6 +393,7 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
     startedAt = now(),
     submittedAt = now(),
     id = `thi-${submittedAt}`,
+    setNo?: number,
   ): ExamResult {
     const items = ids.map((qid) => {
       const question = requireQuestion(qid)
@@ -362,6 +406,7 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
     const failedByPointDeduction = items.some((i) => i.question.isPointDeduction && !i.correct)
     return {
       id,
+      setNo,
       startedAt,
       submittedAt,
       correctCount,
@@ -375,6 +420,7 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
   function viewExam(ax: ActiveExam): ActiveExamView {
     return {
       id: ax.id,
+      setNo: ax.setNo,
       questions: ax.questionIds.map(requireQuestion),
       answers: Object.fromEntries(Object.entries(ax.answers).map(([k, v]) => [k, [...v]])),
       startedAt: ax.startedAt,
@@ -398,10 +444,11 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
     const ax = state.activeExam
     if (!ax) throw new Error('Không có bài thi đang làm')
     const submittedAt = Math.min(now(), ax.endsAt)
-    const result = gradeExam(ax.questionIds, ax.answers, ax.startedAt, submittedAt, ax.id)
+    const result = gradeExam(ax.questionIds, ax.answers, ax.startedAt, submittedAt, ax.id, ax.setNo)
     for (const item of result.items) applyAnswer(item.question.id, item.chosen, 'exam', submittedAt)
     state.examHistory.push({
       id: result.id,
+      setNo: result.setNo,
       startedAt: result.startedAt,
       submittedAt: result.submittedAt,
       correctCount: result.correctCount,
@@ -427,7 +474,7 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
       if (i.chosenKeys?.length) answers[i.questionId] = i.chosenKeys
       else if (i.chosen) answers[i.questionId] = i.chosen
     }
-    return gradeExam(r.items.map((i) => i.questionId), answers, r.startedAt, r.submittedAt, r.id)
+    return gradeExam(r.items.map((i) => i.questionId), answers, r.startedAt, r.submittedAt, r.id, r.setNo)
   }
 
   // ---------- thống kê ----------
@@ -482,11 +529,16 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
 
     createExam,
     gradeExam: (ids, answers, startedAt) => gradeExam(ids, answers, startedAt),
-    startExam() {
+    listExamSets,
+    nextExamSet,
+    startExam(setNo) {
+      const questions = setNo === undefined ? createExam() : examSets[setNo - 1]
+      if (!questions) throw new Error(`Không có đề số ${setNo}`)
       const startedAt = now()
       state.activeExam = {
         id: `thi-${startedAt}`,
-        questionIds: createExam().map((q) => q.id),
+        setNo,
+        questionIds: questions.map((q) => q.id),
         startedAt,
         endsAt: startedAt + examConfig.durationMinutes * 60_000,
         answers: {},

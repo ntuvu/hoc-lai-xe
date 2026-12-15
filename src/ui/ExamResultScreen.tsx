@@ -63,14 +63,16 @@ function ResultDialog({
   const sbd = readSbd()
   const unanswered = result.items.filter((it) => it.chosenKeys.length === 0).length
   const wrongCount = result.total - result.correctCount - unanswered
-  const failedPointNo = result.items.findIndex((it) => it.question.isPointDeduction && !it.correct) + 1
+  const failedPointNos = result.items.flatMap((it, i) => (it.question.isPointDeduction && !it.correct ? [i + 1] : []))
+  const { setNo } = result
+  const next = setNo ? engine.nextExamSet(setNo) : null
 
   return (
     <div className="modal sh-modal" role="dialog" aria-modal="true" aria-label="Kết quả thi thí sinh">
       <section className="kq">
         <div className="kq-title">
-          <span>Kết quả thi thí sinh</span>
-          <button type="button" className="kq-close" aria-label="Kết thúc" onClick={() => navigate({ name: 'home' })}>
+          <span>Kết quả thi thí sinh{setNo ? ` · Đề ${setNo}` : ''}</span>
+          <button type="button" className="kq-close" aria-label="Kết thúc" onClick={() => navigate({ name: setNo ? 'examSets' : 'home' })}>
             ×
           </button>
         </div>
@@ -111,7 +113,7 @@ function ResultDialog({
               <p className="kq-reason">
                 Lý do trượt:{' '}
                 {result.failedByPointDeduction
-                  ? `Trả lời sai Câu mất an toàn giao thông nghiêm trọng, câu số: ${failedPointNo}`
+                  ? `Trả lời sai Câu mất an toàn giao thông nghiêm trọng, câu số: ${failedPointNos.join(', ')}`
                   : `Không đủ ${engine.examConfig.passScore}/${result.total} câu đúng.`}
               </p>
             )}
@@ -122,8 +124,18 @@ function ResultDialog({
           <button type="button" className="kq-review" onClick={onReview} autoFocus>
             Xem bài thi và đáp án
           </button>
-          <a href={hrefFor({ name: 'exam' })}>Thi đề khác</a>
-          <a href={hrefFor({ name: 'home' })}>Kết thúc</a>
+          {setNo ? (
+            <>
+              <a href={hrefFor({ name: 'exam', setNo })}>Làm lại Đề {setNo}</a>
+              {next !== null && next !== setNo && <a href={hrefFor({ name: 'exam', setNo: next })}>Đề {next} →</a>}
+              <a href={hrefFor({ name: 'examSets' })}>Về bộ đề</a>
+            </>
+          ) : (
+            <>
+              <a href={hrefFor({ name: 'exam' })}>Thi đề khác</a>
+              <a href={hrefFor({ name: 'home' })}>Kết thúc</a>
+            </>
+          )}
         </div>
         <p className="kq-note">Bài thi đã được lưu; các câu sai đã đưa vào danh sách ôn câu sai.</p>
       </section>
@@ -145,7 +157,11 @@ function ExamDetails({ engine, result, onBack }: { engine: StudyEngine; result: 
     <main className="page">
       <nav className="topbar">
         <button type="button" className="link-button" onClick={onBack}>← Kết quả thi</button>
-        <a href={hrefFor({ name: 'exam' })}>Thi đề khác →</a>
+        {result.setNo ? (
+          <a href={hrefFor({ name: 'examSets' })}>Bộ đề →</a>
+        ) : (
+          <a href={hrefFor({ name: 'exam' })}>Thi đề khác →</a>
+        )}
       </nav>
 
       <ol className="exam-grid" aria-label="Xem lại từng câu">

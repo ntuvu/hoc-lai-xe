@@ -21,6 +21,8 @@ export function filterTitle(engine: StudyEngine, filter: QuestionFilter): string
       return 'Ôn câu sai'
     case 'tip':
       return `Mẹo: ${engine.getTip(filter.tipId)?.title ?? filter.tipId}`
+    case 'examSet':
+      return `Ôn Đề ${filter.setNo}`
   }
 }
 
@@ -73,6 +75,10 @@ export function PracticeScreen({ engine, filter, questionId }: Props) {
   })
 
   const title = filterTitle(engine, filter)
+  const back =
+    filter.kind === 'tip' ? { href: hrefFor({ name: 'tip', tipId: filter.tipId }), label: 'Mẹo' }
+    : filter.kind === 'examSet' ? { href: hrefFor({ name: 'examSets' }), label: 'Bộ đề' }
+    : { href: hrefFor({ name: 'home' }), label: 'Trang chủ' }
   const chapterTips = filter.kind === 'chapter' ? engine.getChapterTips(filter.chapter) : []
 
   if (!question) {
@@ -124,9 +130,7 @@ export function PracticeScreen({ engine, filter, questionId }: Props) {
   return (
     <main className="page">
       <nav className="topbar">
-        <a href={filter.kind === 'tip' ? hrefFor({ name: 'tip', tipId: filter.tipId }) : hrefFor({ name: 'home' })}>
-          ← {filter.kind === 'tip' ? 'Mẹo' : 'Trang chủ'}
-        </a>
+        <a href={back.href}>← {back.label}</a>
         <span className="muted">
           {title} · {index + 1}/{questions.length}
           {filter.kind === 'wrong' && ` · còn ${engine.wrongCount()} câu sai`}

@@ -4,6 +4,9 @@ import { ProgressSummary } from './ProgressScreen'
 
 export function HomeScreen({ engine }: { engine: StudyEngine }) {
   const active = engine.getActiveExam()
+  const sets = engine.listExamSets()
+  const setsDone = sets.filter((s) => s.attempts > 0).length
+  const setsPassed = sets.filter((s) => s.passed).length
   return (
     <main className="page">
       <header className="page-header">
@@ -30,9 +33,20 @@ export function HomeScreen({ engine }: { engine: StudyEngine }) {
           <a className="mode-card is-primary" href={hrefFor({ name: 'exam' })}>
             <span className="mode-icon">📝</span>
             <span>
-              <strong>{active ? 'Tiếp tục bài thi' : 'Thi thử'}</strong>
+              <strong>{active ? `Tiếp tục ${active.setNo ? `Đề ${active.setNo}` : 'bài thi'}` : 'Thi thử'}</strong>
               <span className="muted">
                 {engine.examConfig.questionCount} câu · {engine.examConfig.durationMinutes} phút
+              </span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a className="mode-card" href={hrefFor({ name: 'examSets' })}>
+            <span className="mode-icon">📚</span>
+            <span>
+              <strong>Bộ {sets.length} đề</strong>
+              <span className="muted">
+                Đã làm {setsDone}/{sets.length} · đạt {setsPassed}
               </span>
             </span>
           </a>

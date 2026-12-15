@@ -6,6 +6,7 @@ import { routeKey, useRoute, type Route } from './route'
 import { HomeScreen } from './HomeScreen'
 import { PracticeScreen } from './PracticeScreen'
 import { ExamScreen } from './ExamScreen'
+import { ExamSetsScreen } from './ExamSetsScreen'
 import { ExamResultScreen } from './ExamResultScreen'
 import { TipDetailScreen, TipsScreen } from './TipsScreen'
 import { ProgressScreen } from './ProgressScreen'
@@ -19,7 +20,9 @@ function Screen({ engine, route }: { engine: StudyEngine; route: Route }) {
     case 'practice':
       return <PracticeScreen engine={engine} filter={route.filter} questionId={route.questionId} />
     case 'exam':
-      return <ExamScreen engine={engine} />
+      return <ExamScreen engine={engine} setNo={route.setNo} />
+    case 'examSets':
+      return <ExamSetsScreen engine={engine} />
     case 'examResult':
       return <ExamResultScreen engine={engine} id={route.id} />
     case 'tips':

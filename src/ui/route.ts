@@ -5,7 +5,8 @@ import type { QuestionFilter } from '../engine/engine'
 export type Route =
   | { name: 'home' }
   | { name: 'practice'; filter: QuestionFilter; questionId?: number }
-  | { name: 'exam' }
+  | { name: 'exam'; setNo?: number }
+  | { name: 'examSets' }
   | { name: 'examResult'; id: string }
   | { name: 'tips' }
   | { name: 'tip'; tipId: string }
@@ -20,6 +21,8 @@ function parseFilter(key: string): QuestionFilter | null {
   if (key === 'cau-sai') return { kind: 'wrong' }
   const tip = /^meo-(.+)$/.exec(key)
   if (tip) return { kind: 'tip', tipId: tip[1]! }
+  const set = /^de-(\d+)$/.exec(key)
+  if (set) return { kind: 'examSet', setNo: Number(set[1]) }
   return null
 }
 
@@ -33,6 +36,8 @@ function filterSegment(f: QuestionFilter): string {
       return 'cau-sai'
     case 'tip':
       return `meo-${f.tipId}`
+    case 'examSet':
+      return `de-${f.setNo}`
   }
 }
 
@@ -43,7 +48,8 @@ export function parseRoute(hash: string): Route {
     const filter = parseFilter(m[1]!)
     if (filter) return { name: 'practice', filter, questionId: m[2] ? Number(m[2]) : undefined }
   }
-  if (path === '/thi') return { name: 'exam' }
+  if ((m = /^\/thi(?:\/de-(\d+))?$/.exec(path))) return { name: 'exam', setNo: m[1] ? Number(m[1]) : undefined }
+  if (path === '/bo-de') return { name: 'examSets' }
   if ((m = /^\/ket-qua\/([^/]+)$/.exec(path))) return { name: 'examResult', id: m[1]! }
   if (path === '/meo') return { name: 'tips' }
   if ((m = /^\/meo\/([^/]+)$/.exec(path))) return { name: 'tip', tipId: m[1]! }
@@ -60,7 +66,9 @@ export function hrefFor(route: Route): string {
     case 'practice':
       return `#/on/${filterSegment(route.filter)}${route.questionId ? `/${route.questionId}` : ''}`
     case 'exam':
-      return '#/thi'
+      return route.setNo ? `#/thi/de-${route.setNo}` : '#/thi'
+    case 'examSets':
+      return '#/bo-de'
     case 'examResult':
       return `#/ket-qua/${route.id}`
     case 'tips':

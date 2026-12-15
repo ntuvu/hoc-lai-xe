@@ -5,3 +5,4 @@ public/generated
 .vercel
 
 .claude/settings.local.json
+.claude/HANDOFF.md

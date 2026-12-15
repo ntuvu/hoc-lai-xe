@@ -143,6 +143,7 @@ button.small { padding: 6px 12px; }
 .summary:hover { border-color: var(--accent); }
 
 .mode-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+.mode-list > li:first-child { grid-column: 1 / -1; }
 .mode-card { display: flex; gap: 10px; align-items: center; height: 100%; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); }
 .mode-card > span:last-child { display: grid; }
 .mode-card:hover { border-color: var(--accent); }
@@ -462,3 +463,14 @@ button.small { padding: 6px 12px; }
 .search-hit-answer { color: var(--correct-border); }
 .search-hit-where { font-size: 0.85rem; }
 .search-hit mark { background: var(--warn-bg); color: inherit; border-radius: 3px; padding: 0 1px; box-shadow: 0 0 0 1px var(--warn-border) inset; }
+
+/* Bộ đề */
+.set-list { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 10px; }
+@media (min-width: 640px) { .set-list { grid-template-columns: 1fr 1fr; } }
+.set-list .set-card { display: flex; flex-direction: column; margin: 0; border-left-width: 4px; }
+.set-list .set-card.is-passed { border-left-color: var(--correct-border); }
+.set-list .set-card.is-failed { border-left-color: var(--wrong-border); }
+.set-list .set-card.is-active { border-left-color: var(--warn-border); }
+.set-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.set-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: auto; padding-top: 8px; }
+.set-next { margin-top: 12px; }

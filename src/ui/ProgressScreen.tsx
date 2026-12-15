@@ -110,6 +110,7 @@ export function ProgressScreen({ engine }: { engine: StudyEngine }) {
             <thead>
               <tr>
                 <th>Ngày</th>
+                <th>Đề</th>
                 <th>Điểm</th>
                 <th>Kết quả</th>
               </tr>
@@ -120,6 +121,7 @@ export function ProgressScreen({ engine }: { engine: StudyEngine }) {
                   <td>
                     <a href={hrefFor({ name: 'examResult', id: h.id })}>{dateFmt.format(h.submittedAt)}</a>
                   </td>
+                  <td>{h.setNo ? `Đề ${h.setNo}` : 'Ngẫu nhiên'}</td>
                   <td>
                     {h.correctCount}/{h.total}
                   </td>

@@ -43,7 +43,7 @@ export function candidateName(sbd: string) {
   return `THÍ SINH SỐ ${sbd}`
 }
 
-export function ExamScreen({ engine }: { engine: StudyEngine }) {
+export function ExamScreen({ engine, setNo }: { engine: StudyEngine; setNo?: number }) {
   const [exam, setExam] = useState<ActiveExamView | null>(() => engine.getActiveExam())
 
   useEffect(() => {
@@ -56,13 +56,44 @@ export function ExamScreen({ engine }: { engine: StudyEngine }) {
     return () => clearInterval(timer)
   }, [engine, exam?.id])
 
-  if (!exam) return <ExamLogin engine={engine} onStart={() => setExam(engine.startExam())} />
+  if (setNo !== undefined && !engine.listExamSets().some((s) => s.setNo === setNo)) {
+    return (
+      <main className="page">
+        <a href={hrefFor({ name: 'examSets' })}>← Bộ đề</a>
+        <p className="muted">Không có Đề {setNo}.</p>
+      </main>
+    )
+  }
+  if (!exam) return <ExamLogin engine={engine} setNo={setNo} onStart={() => setExam(engine.startExam(setNo))} />
+  // Mở một đề trong khi bài khác còn dở: hỏi trước, không âm thầm bỏ bài cũ.
+  if (setNo !== undefined && exam.setNo !== setNo) {
+    const current = exam.setNo ? `Đề ${exam.setNo}` : 'một đề ngẫu nhiên'
+    return (
+      <main className="page">
+        <nav className="topbar">
+          <a href={hrefFor({ name: 'examSets' })}>← Bộ đề</a>
+        </nav>
+        <section className="card stack">
+          <h2>Bạn đang làm dở {current}</h2>
+          <p>
+            Còn {formatTime(exam.remainingMs)}, đã trả lời {Object.keys(exam.answers).length}/{exam.questions.length} câu. Bắt đầu Đề {setNo} thì bài
+            đang dở bị bỏ, không tính điểm.
+          </p>
+          <a className="button primary" href={hrefFor({ name: 'exam', setNo: exam.setNo })}>Làm tiếp {current}</a>
+          <button type="button" className="danger" onClick={() => setExam(engine.startExam(setNo))}>
+            Bỏ và làm Đề {setNo}
+          </button>
+        </section>
+      </main>
+    )
+  }
 
   return <ExamRunner engine={engine} exam={exam} onExamChange={setExam} />
 }
 
 /** Màn đăng nhập: chọn hạng, nhập số báo danh, kiểm tra thông tin thí sinh rồi vào tập luyện. */
-function ExamLogin({ engine, onStart }: { engine: StudyEngine; onStart: () => void }) {
+function ExamLogin({ engine, setNo, onStart }: { engine: StudyEngine; setNo?: number; onStart: () => void }) {
+  const back = setNo ? ({ name: 'examSets' } as const) : ({ name: 'home' } as const)
   const [sbd, setSbd] = useState(readSbd)
   const [checked, setChecked] = useState(false)
   const [warning, setWarning] = useState<string | null>(null)
@@ -85,7 +116,7 @@ function ExamLogin({ engine, onStart }: { engine: StudyEngine; onStart: () => vo
 
   return (
     <div className="sathach-login">
-      <a className="sl-back" href={hrefFor({ name: 'home' })}>← Trang chủ</a>
+      <a className="sl-back" href={hrefFor(back)}>← {setNo ? 'Bộ đề' : 'Trang chủ'}</a>
       <div className="sl-window">
         <div className="sl-caption">PHẦN MỀM TỰ LUYỆN SÁT HẠCH LÝ THUYẾT</div>
         <div className="sl-banner">BỘ 600 CÂU HỎI SÁT HẠCH LÁI XE</div>
@@ -104,6 +135,10 @@ function ExamLogin({ engine, onStart }: { engine: StudyEngine; onStart: () => vo
                 <option value="B">Hạng B</option>
               </select>
             </label>
+            <div className="sl-field">
+              <span>Đề thi:</span>
+              <b>{setNo ? `Đề ${setNo}` : 'Ngẫu nhiên'}</b>
+            </div>
             <label className="sl-field">
               <span>Số báo danh:</span>
               <input
@@ -160,7 +195,7 @@ function ExamLogin({ engine, onStart }: { engine: StudyEngine; onStart: () => vo
           <div className="sl-actions">
             <button type="submit" className="sl-btn sl-start">Vào tập luyện</button>
             <a className="sl-btn" href={hrefFor({ name: 'progress' })}>Xem lại bài thi</a>
-            <a className="sl-btn" href={hrefFor({ name: 'home' })}>Hủy bỏ</a>
+            <a className="sl-btn" href={hrefFor(back)}>Hủy bỏ</a>
           </div>
         </form>
       </div>
