@@ -23,13 +23,18 @@ export function filterTitle(engine: StudyEngine, filter: QuestionFilter): string
       return `Mẹo: ${engine.getTip(filter.tipId)?.title ?? filter.tipId}`
     case 'examSet':
       return `Ôn Đề ${filter.setNo}`
+    case 'examWrong':
+      return filter.examId ? 'Câu sai của bài thi' : 'Câu sai khi thi'
   }
 }
 
 export function PracticeScreen({ engine, filter, questionId }: Props) {
+  // Danh sách co lại khi thuộc câu (khác với câu sai của một bài thi: danh sách cố định).
+  const isWrongList = filter.kind === 'wrong' || (filter.kind === 'examWrong' && !filter.examId)
+  const wrongLeft = () => (filter.kind === 'examWrong' ? engine.listExamWrong().length : engine.wrongCount())
   // Danh sách câu sai thay đổi khi trả lời; giữ cố định trong một lượt ôn để không bị nhảy câu.
   // Muốn trả lời lại các câu còn sai (lần đúng thứ 2) thì bắt đầu lượt mới.
-  const [frozen, setFrozen] = useState<Question[] | null>(() => (filter.kind === 'wrong' ? engine.listQuestions(filter) : null))
+  const [frozen, setFrozen] = useState<Question[] | null>(() => (isWrongList ? engine.listQuestions(filter) : null))
   const [, setVersion] = useState(0)
   const rerender = () => setVersion((v) => v + 1)
   const questions = frozen ?? engine.listQuestions(filter)
@@ -78,6 +83,7 @@ export function PracticeScreen({ engine, filter, questionId }: Props) {
   const back =
     filter.kind === 'tip' ? { href: hrefFor({ name: 'tip', tipId: filter.tipId }), label: 'Mẹo' }
     : filter.kind === 'examSet' ? { href: hrefFor({ name: 'examSets' }), label: 'Bộ đề' }
+    : filter.kind === 'examWrong' ? { href: hrefFor({ name: 'examWrong', examId: filter.examId }), label: 'Danh sách câu sai' }
     : { href: hrefFor({ name: 'home' }), label: 'Trang chủ' }
   const chapterTips = filter.kind === 'chapter' ? engine.getChapterTips(filter.chapter) : []
 
@@ -89,7 +95,7 @@ export function PracticeScreen({ engine, filter, questionId }: Props) {
           <span className="muted">{title}</span>
         </nav>
         <p className="empty">
-          {filter.kind === 'wrong'
+          {isWrongList
             ? '🎉 Danh sách câu sai đang trống. Câu nào bạn trả lời sai sẽ xuất hiện ở đây.'
             : 'Không có câu hỏi nào.'}
         </p>
@@ -110,7 +116,7 @@ export function PracticeScreen({ engine, filter, questionId }: Props) {
     navigate({ name: 'practice', filter, questionId: next[0]?.id })
   }
 
-  const streak = filter.kind === 'wrong' ? engine.wrongStreak(question.id) : null
+  const streak = isWrongList ? engine.wrongStreak(question.id) : null
   const answeredInRound = Object.keys(answers).length
 
   const onJump = (e: FormEvent) => {
@@ -133,12 +139,12 @@ export function PracticeScreen({ engine, filter, questionId }: Props) {
         <a href={back.href}>← {back.label}</a>
         <span className="muted">
           {title} · {index + 1}/{questions.length}
-          {filter.kind === 'wrong' && ` · còn ${engine.wrongCount()} câu sai`}
+          {isWrongList && ` · còn ${wrongLeft()} câu sai`}
         </span>
       </nav>
 
       <div className="toolbar">
-        {filter.kind !== 'wrong' && (
+        {!isWrongList && filter.kind !== 'examWrong' && (
           <label className="switch">
             <input
               type="checkbox"
@@ -151,9 +157,9 @@ export function PracticeScreen({ engine, filter, questionId }: Props) {
             Ngẫu nhiên
           </label>
         )}
-        {filter.kind === 'wrong' && answeredInRound > 0 && (
+        {isWrongList && answeredInRound > 0 && (
           <button type="button" onClick={startNewRound}>
-            {engine.wrongCount() > 0 ? `↻ Lượt ôn mới (${engine.wrongCount()} câu còn sai)` : '↻ Làm mới danh sách'}
+            {wrongLeft() > 0 ? `↻ Lượt ôn mới (${wrongLeft()} câu còn sai)` : '↻ Làm mới danh sách'}
           </button>
         )}
         {chapterTips.length > 0 && (
@@ -188,10 +194,10 @@ export function PracticeScreen({ engine, filter, questionId }: Props) {
           {tipStatus === 'ambiguous' && (
             <p className="banner warn">⚠️ Mẹo đang học không phân biệt được đáp án ở câu này.</p>
           )}
-          {filter.kind === 'wrong' && !revealed && streak !== null && streak > 0 && (
+          {isWrongList && !revealed && streak !== null && streak > 0 && (
             <p className="banner info">Đã đúng {streak}/{WRONG_STREAK_TO_CLEAR} lần liên tiếp. Đúng thêm lần nữa để bỏ câu này khỏi danh sách.</p>
           )}
-          {filter.kind === 'wrong' && revealed && (
+          {isWrongList && revealed && (
             <p className={`banner ${streak === null ? 'good' : 'info'}`}>
               {streak === null
                 ? '✅ Đã đúng 2 lần liên tiếp: câu này đã ra khỏi danh sách câu sai.'

@@ -7,6 +7,7 @@ import { HomeScreen } from './HomeScreen'
 import { PracticeScreen } from './PracticeScreen'
 import { ExamScreen } from './ExamScreen'
 import { ExamSetsScreen } from './ExamSetsScreen'
+import { ExamWrongScreen } from './ExamWrongScreen'
 import { ExamResultScreen } from './ExamResultScreen'
 import { TipDetailScreen, TipsScreen } from './TipsScreen'
 import { ProgressScreen } from './ProgressScreen'
@@ -21,6 +22,8 @@ function Screen({ engine, route }: { engine: StudyEngine; route: Route }) {
       return <PracticeScreen engine={engine} filter={route.filter} questionId={route.questionId} />
     case 'exam':
       return <ExamScreen engine={engine} setNo={route.setNo} />
+    case 'examWrong':
+      return <ExamWrongScreen engine={engine} examId={route.examId} />
     case 'examSets':
       return <ExamSetsScreen engine={engine} />
     case 'examResult':

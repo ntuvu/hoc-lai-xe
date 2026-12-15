@@ -98,6 +98,7 @@ function ExamLogin({ engine, setNo, onStart }: { engine: StudyEngine; setNo?: nu
   const [checked, setChecked] = useState(false)
   const [warning, setWarning] = useState<string | null>(null)
   const cfg = engine.examConfig
+  const wrongCount = engine.listExamWrong().length
   const clean = sbd.trim().replace(/\D/g, '')
 
   const check = () => {
@@ -195,6 +196,7 @@ function ExamLogin({ engine, setNo, onStart }: { engine: StudyEngine; setNo?: nu
           <div className="sl-actions">
             <button type="submit" className="sl-btn sl-start">Vào tập luyện</button>
             <a className="sl-btn" href={hrefFor({ name: 'progress' })}>Xem lại bài thi</a>
+            <a className="sl-btn" href={hrefFor({ name: 'examWrong' })}>Câu làm sai ({wrongCount})</a>
             <a className="sl-btn" href={hrefFor(back)}>Hủy bỏ</a>
           </div>
         </form>

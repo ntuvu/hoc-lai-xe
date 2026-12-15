@@ -124,6 +124,9 @@ function ResultDialog({
           <button type="button" className="kq-review" onClick={onReview} autoFocus>
             Xem bài thi và đáp án
           </button>
+          {result.correctCount < result.total && (
+            <a href={hrefFor({ name: 'examWrong', examId: result.id })}>Làm lại {result.total - result.correctCount} câu sai</a>
+          )}
           {setNo ? (
             <>
               <a href={hrefFor({ name: 'exam', setNo })}>Làm lại Đề {setNo}</a>

@@ -28,6 +28,7 @@ export function ExamSetsScreen({ engine }: { engine: StudyEngine }) {
   const done = sets.filter((s) => s.attempts > 0).length
   const passed = sets.filter((s) => s.passed).length
   const next = engine.nextExamSet()
+  const wrongCount = engine.listExamWrong().length
   const nextSet = sets.find((s) => s.setNo === next)
   const shown = sets.filter(TABS.find((t) => t.id === tab)!.match)
   const pct = (n: number) => `${sets.length ? (n / sets.length) * 100 : 0}%`
@@ -59,6 +60,11 @@ export function ExamSetsScreen({ engine }: { engine: StudyEngine }) {
           </p>
         ) : (
           <p>🎉 Bạn đã đạt tất cả các đề.</p>
+        )}
+        {wrongCount > 0 && (
+          <p>
+            <a href={hrefFor({ name: 'examWrong' })}>Làm lại {wrongCount} câu sai khi thi →</a>
+          </p>
         )}
       </section>
 

@@ -34,6 +34,8 @@ export type QuestionFilter =
   | { kind: 'wrong' }
   | { kind: 'tip'; tipId: string }
   | { kind: 'examSet'; setNo: number }
+  /** Câu sai khi thi: của một bài thi (`examId`), hoặc gộp mọi bài thi và chưa thuộc lại (bỏ trống). */
+  | { kind: 'examWrong'; examId?: string }
 
 export function filterKey(filter: QuestionFilter): string {
   switch (filter.kind) {
@@ -47,6 +49,8 @@ export function filterKey(filter: QuestionFilter): string {
       return `meo-${filter.tipId}`
     case 'examSet':
       return `de-${filter.setNo}`
+    case 'examWrong':
+      return filter.examId ? `thi-sai-${filter.examId}` : 'thi-sai'
   }
 }
 
@@ -127,6 +131,14 @@ export interface ExamSetSummary {
   last: ExamRecord | null
 }
 
+export interface ExamWrongEntry {
+  question: Question
+  /** Số lần sai (kể cả bỏ trống) tính trên mọi bài thi. */
+  missCount: number
+  /** Số lần đúng liên tiếp từ lần sai gần nhất; null = đã ra khỏi danh sách câu sai. */
+  streak: number | null
+}
+
 export interface ActiveExamView {
   id: string
   /** Số đề trong bộ đề; undefined = đề ngẫu nhiên. */
@@ -198,6 +210,11 @@ export interface StudyEngine {
   gradeExam(questionIds: readonly number[], answers: Readonly<Record<number, ExamAnswer>>, startedAt?: number): ExamResult
   /** Bộ đề cố định: mỗi câu nằm trong đúng một đề, nên làm hết các đề là làm hết bộ câu hỏi. */
   listExamSets(): ExamSetSummary[]
+  /**
+   * Câu sai khi thi. Có `examId`: mọi câu sai của bài đó, theo thứ tự trong đề.
+   * Bỏ trống: câu từng sai ở bất kỳ bài thi nào và còn trong danh sách câu sai — điểm liệt trước, rồi sai nhiều trước.
+   */
+  listExamWrong(examId?: string): ExamWrongEntry[]
   /** Đề nên làm tiếp: đang dở → chưa làm (kế sau `after` trước) → chưa đạt; null nếu đã đạt hết. */
   nextExamSet(after?: number): number | null
   /** Bắt đầu thi (thay bài đang làm dở nếu có): đề `setNo` trong bộ đề, hoặc đề ngẫu nhiên nếu bỏ trống. */
@@ -271,6 +288,8 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
         return listTipQuestions(filter.tipId).map((e) => e.question)
       case 'examSet':
         return examSets[filter.setNo - 1] ?? []
+      case 'examWrong':
+        return listExamWrong(filter.examId).map((e) => e.question)
     }
   }
 
@@ -353,6 +372,31 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
       take(sorted.filter((q) => q.chapter === code && !q.isPointDeduction), examConfig.chapterDistribution[code], `chương ${code}`)
     }
     return picked.sort(byChapterThenId)
+  }
+
+  function listExamWrong(examId?: string): ExamWrongEntry[] {
+    const missed = (r: ExamRecord) =>
+      r.items.filter((i) => i.chosen !== requireQuestion(i.questionId).correctAnswer).map((i) => i.questionId)
+    const missCounts = new Map<number, number>()
+    for (const r of state.examHistory) for (const id of missed(r)) missCounts.set(id, (missCounts.get(id) ?? 0) + 1)
+    const entry = (id: number): ExamWrongEntry => ({
+      question: requireQuestion(id),
+      missCount: missCounts.get(id)!,
+      streak: state.wrong[id]?.streak ?? null,
+    })
+    if (examId !== undefined) {
+      const record = state.examHistory.find((e) => e.id === examId)
+      return record ? missed(record).map(entry) : []
+    }
+    return [...missCounts.keys()]
+      .filter((id) => state.wrong[id])
+      .map(entry)
+      .sort(
+        (a, b) =>
+          Number(b.question.isPointDeduction) - Number(a.question.isPointDeduction) ||
+          b.missCount - a.missCount ||
+          a.question.id - b.question.id,
+      )
   }
 
   function listExamSets(): ExamSetSummary[] {
@@ -530,6 +574,7 @@ export function createStudyEngine(deps: StudyEngineDeps): StudyEngine {
     createExam,
     gradeExam: (ids, answers, startedAt) => gradeExam(ids, answers, startedAt),
     listExamSets,
+    listExamWrong,
     nextExamSet,
     startExam(setNo) {
       const questions = setNo === undefined ? createExam() : examSets[setNo - 1]

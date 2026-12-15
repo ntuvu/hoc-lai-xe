@@ -9,6 +9,7 @@ Web app cá nhân ôn thi lý thuyết GPLX hạng B (600 câu), kèm mẹo đã
 
 ## Nhiệm vụ
 - [x] Issue 11: bộ 20 đề phủ hết 600 câu, đánh dấu đề đã làm, làm lại được
+- [x] Issue 12: danh sách câu sai khi thi để làm lại
 
 ## Tiêu chí hoàn thành
 - `npm test` và `npm run build` pass; mỗi câu nằm trong đúng một đề (test `src/engine/exam-sets.test.ts`).
